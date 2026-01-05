@@ -1,0 +1,172 @@
+name: Destroy Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to destroy'
+        required: true
+        type: choice
+        options:
+        - dev
+        - prod
+      confirmation:
+        description: 'Type "DESTROY" to confirm destruction'
+        required: true
+        type: string
+
+env:
+  TF_VERSION: '1.6.0'
+  AWS_REGION: 'us-west-2'
+
+jobs:
+  validate-input:
+    name: 'Validate Destruction Request'
+    runs-on: ubuntu-latest
+    steps:
+    - name: Validate confirmation
+      if: github.event.inputs.confirmation != 'DESTROY'
+      run: |
+        echo "❌ Confirmation failed. You must type 'DESTROY' to proceed."
+        exit 1
+    
+    - name: Confirmation successful
+      run: |
+        echo "✅ Confirmation validated. Proceeding with infrastructure destruction."
+
+  terraform-destroy:
+    name: 'Terraform Destroy'
+    runs-on: ubuntu-latest
+    needs: validate-input
+    environment: ${{ github.event.inputs.environment }}
+    
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./environments/${{ github.event.inputs.environment }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: ${{ env.TF_VERSION }}
+
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ env.AWS_REGION }}
+
+    - name: Terraform Init
+      id: init
+      run: terraform init
+
+    - name: Terraform Plan Destroy
+      id: plan-destroy
+      run: |
+        terraform plan -destroy -no-color -input=false
+      continue-on-error: true
+
+    - name: Create Destruction Summary
+      uses: actions/github-script@v7
+      env:
+        PLAN: "terraform\n${{ steps.plan-destroy.outputs.stdout }}"
+      with:
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+        script: |
+          const output = `#### 🔥 Infrastructure Destruction Plan
+
+          **Environment:** ${{ github.event.inputs.environment }}
+          **Requested by:** @${{ github.actor }}
+          **Timestamp:** ${new Date().toISOString()}
+
+          #### Terraform Destroy Plan 📋\`${{ steps.plan-destroy.outcome }}\`
+
+          <details><summary>Show Destruction Plan</summary>
+
+          \`\`\`\n
+          ${process.env.PLAN}
+          \`\`\`
+
+          </details>
+
+          **⚠️ WARNING: This will permanently delete all resources in the ${{ github.event.inputs.environment }} environment!**`;
+
+          github.rest.repos.createCommitComment({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            commit_sha: context.sha,
+            body: output
+          })
+
+    - name: Terraform Destroy Plan Status
+      if: steps.plan-destroy.outcome == 'failure'
+      run: exit 1
+
+    - name: Wait for Manual Approval
+      uses: trstringer/manual-approval@v1
+      with:
+        secret: ${{ github.TOKEN }}
+        approvers: ${{ github.actor }}
+        minimum-approvals: 1
+        issue-title: "🔥 Approve Infrastructure Destruction - ${{ github.event.inputs.environment }}"
+        issue-body: |
+          **Environment:** ${{ github.event.inputs.environment }}
+          **Requested by:** @${{ github.actor }}
+          
+          Please review the destruction plan above and approve if you want to proceed.
+          
+          **⚠️ This action is irreversible and will delete all infrastructure resources!**
+          
+          Resources to be destroyed:
+          - ECS Cluster and Services
+          - EKS Cluster and Node Groups
+          - VPC and Networking Components
+          - CloudWatch Dashboards and Alarms
+          - Load Balancers and Security Groups
+
+    - name: Terraform Destroy
+      run: terraform destroy -auto-approve -input=false
+
+    - name: Destruction Complete Notification
+      uses: actions/github-script@v7
+      with:
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+        script: |
+          const output = `#### 💥 Infrastructure Destruction Complete!
+
+          **Environment:** ${{ github.event.inputs.environment }}
+          **Destroyed by:** @${{ github.actor }}
+          **Completed at:** ${new Date().toISOString()}
+
+          All resources have been successfully destroyed. 
+
+          **Next Steps:**
+          1. Verify no orphaned resources remain in AWS Console
+          2. Check for any remaining costs in AWS Billing
+          3. Remove any local state files if needed
+
+          ✅ Destruction completed successfully.`;
+
+          github.rest.repos.createCommitComment({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            commit_sha: context.sha,
+            body: output
+          })
+
+  cleanup:
+    name: 'Post-Destruction Cleanup'
+    runs-on: ubuntu-latest
+    needs: terraform-destroy
+    if: always()
+    steps:
+    - name: Cleanup Summary
+      run: |
+        echo "🧹 Post-destruction cleanup completed"
+        echo "📊 Check AWS Console for any remaining resources"
+        echo "💰 Monitor AWS Billing for cost verification"

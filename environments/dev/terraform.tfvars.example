@@ -1,0 +1,28 @@
+# AWS Configuration
+aws_region   = "us-west-2"
+project_name = "my-aws-infrastructure"
+
+# Network Configuration
+vpc_cidr               = "10.0.0.0/16"
+public_subnet_cidrs    = ["10.0.1.0/24", "10.0.2.0/24"]
+private_subnet_cidrs   = ["10.0.10.0/24", "10.0.20.0/24"]
+
+# ECS Configuration
+ecs_container_image    = "nginx:latest"
+ecs_container_port     = 80
+ecs_desired_count      = 2
+ecs_min_capacity       = 1
+ecs_max_capacity       = 5
+ecs_task_cpu          = 256
+ecs_task_memory       = 512
+
+# EKS Configuration
+eks_kubernetes_version = "1.28"
+eks_spot_instance_types = ["t3.medium", "t3a.medium"]
+eks_desired_capacity   = 2
+eks_min_capacity       = 1
+eks_max_capacity       = 5
+eks_enable_fargate     = false
+
+# Monitoring Configuration
+cost_threshold = 50

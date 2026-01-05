@@ -1,0 +1,29 @@
+# AWS Configuration
+aws_region   = "us-west-2"
+project_name = "my-aws-infrastructure"
+
+# Network Configuration (Production - 3 AZs)
+vpc_cidr               = "10.1.0.0/16"
+public_subnet_cidrs    = ["10.1.1.0/24", "10.1.2.0/24", "10.1.3.0/24"]
+private_subnet_cidrs   = ["10.1.10.0/24", "10.1.20.0/24", "10.1.30.0/24"]
+
+# ECS Configuration (Production sizing)
+ecs_container_image    = "nginx:latest"
+ecs_container_port     = 80
+ecs_desired_count      = 4
+ecs_min_capacity       = 2
+ecs_max_capacity       = 20
+ecs_task_cpu          = 512
+ecs_task_memory       = 1024
+
+# EKS Configuration (Production sizing)
+eks_kubernetes_version = "1.28"
+eks_spot_instance_types = ["m5.large", "m5a.large", "m4.large"]
+eks_on_demand_instance_types = ["m5.large"]
+eks_desired_capacity   = 4
+eks_min_capacity       = 2
+eks_max_capacity       = 20
+eks_enable_fargate     = true
+
+# Monitoring Configuration (Production thresholds)
+cost_threshold = 500
